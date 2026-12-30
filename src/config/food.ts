@@ -20,6 +20,8 @@ export const FOOD = {
   kcalTolerance: { pct: 0.15, kcal: 20 },
   /** Quantité toujours proposée sur la fiche (valeurs pour 100 g), et quantité par défaut sans historique. */
   referenceGrams: 100,
+  /** Recherche : un nom qui commence par le mot tapé compte ce nombre de fois plus (« Lait… » avant « Yaourt au lait »). */
+  headWordBoost: 3,
   /**
    * « Pour varier, macros proches » (decisions.md : même famille CIQUAL, sans IA).
    * La table livrée n'a pas les familles : un aliment proche a des macros proches (distance en g pour 100 g sur

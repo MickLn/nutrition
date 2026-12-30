@@ -1,5 +1,6 @@
 import MiniSearch from "minisearch";
 import { CIQUAL_NAME_LANGS } from "@/config/catalog";
+import { FOOD } from "@/config/food";
 import { db, type Food } from "@/lib/db";
 import type { FoodItem } from "./types";
 
@@ -12,20 +13,25 @@ type CiqualFile = { fields: string[]; foods: Record<string, number[]> };
 const FALLBACK_LANG = "en";
 const cache = new Map<string, Promise<FoodItem[]>>();
 
-/** Minuscules, sans accents : « pate » trouve « pâtes ». */
-export const normalize = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+/** Minuscules, sans accents ni lettres liées : « pate » trouve « pâtes », « œuf » trouve « Oeuf ». */
+export const normalize = (s: string) =>
+  s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae");
 
 async function getJSON<T>(url: string): Promise<T | null> {
   const res = await fetch(url);
   return res.ok ? ((await res.json()) as T) : null;
 }
 
+/** Noms CIQUAL par code, dans la langue demandée (anglais si la langue n'a pas de fichier). */
+export const ciqualNames = (lang: string) =>
+  getJSON<Record<string, string>>(`/data/ciqual-names.${CIQUAL_NAME_LANGS.includes(lang) ? lang : FALLBACK_LANG}.json`);
+
 export function ciqualFoods(lang: string): Promise<FoodItem[]> {
   if (!cache.has(lang)) {
     const p = (async () => {
       const [data, names] = await Promise.all([
         getJSON<CiqualFile>("/data/ciqual.json"),
-        getJSON<Record<string, string>>(`/data/ciqual-names.${CIQUAL_NAME_LANGS.includes(lang) ? lang : FALLBACK_LANG}.json`),
+        ciqualNames(lang),
       ]);
       if (!data || !names) throw new Error("ciqual-missing");
       const at = (k: string) => data.fields.indexOf(k);
@@ -56,11 +62,15 @@ export function buildIndex(items: FoodItem[]) {
   });
   index.addAll(items);
   const byId = new Map(items.map((i) => [i.id, i]));
-  return (query: string, limit: number): FoodItem[] =>
-    index
-      .search(query, { boostDocument: (id) => (String(id).startsWith("ciqual:") ? 1 : 1.5) })
+  return (query: string, limit: number): FoodItem[] => {
+    // « lait » doit montrer les laits avant les yaourts « au lait » : le nom qui commence par le mot cherché passe devant.
+    const first = normalize(query).trim().split(/[^\p{L}\p{N}]+/u)[0];
+    const startsWith = (id: string) => !!first && normalize(byId.get(id)!.name).startsWith(first);
+    return index
+      .search(query, { boostDocument: (id) => (String(id).startsWith("ciqual:") ? 1 : 1.5) * (startsWith(String(id)) ? FOOD.headWordBoost : 1) })
       .slice(0, limit)
       .map((r) => byId.get(String(r.id))!);
+  };
 }
 
 export async function loadSearch(lang: string) {

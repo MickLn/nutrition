@@ -17,11 +17,11 @@ from pathlib import Path
 import openpyxl
 
 COLUMNS = {  # repère dans l'en-tête (en minuscules, sans retours à la ligne) -> clé courte
-    "kcal": ("energy, regulation", "kcal", "énergie, règlement"),
+    "kcal": ("energy, regulation", "energie, règlement", "énergie, règlement"),
     "protein": ("protein (g", "protéines, n x facteur de jones"),
     "carbs": ("carbohydrate (g", "glucides (g"),
     "fat": ("fat (g", "lipides (g"),
-    "fiber": ("fibres (g",),
+    "fiber": ("fibres (g", "fibres alimentaires (g"),
     "sugars": ("sugars (g", "sucres (g"),
     "salt": ("salt (g", "sel chlorure de sodium (g"),
 }
@@ -64,9 +64,9 @@ def main(path: str, lang: str):
     idx = {}
     for key, marks in COLUMNS.items():
         for i, h in enumerate(head):
-            if any(h.startswith(m) or m in h for m in marks) and key not in idx:
-                # Énergie : la colonne en kcal suit celle en kJ.
-                idx[key] = i + 1 if key == "kcal" else i
+            # Énergie : le même intitulé existe en kJ et en kcal, on garde la colonne en kcal.
+            if any(m in h for m in marks) and (key != "kcal" or "kcal" in h) and key not in idx:
+                idx[key] = i
     values, names, skipped = {}, {}, 0
     for r in rows:
         if r[code_i] is None:
